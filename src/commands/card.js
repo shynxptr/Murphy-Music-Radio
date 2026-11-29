@@ -1,5 +1,7 @@
 'use strict';
 
+const fsp = require('node:fs/promises');
+const path = require('node:path');
 const { AttachmentBuilder } = require('discord.js');
 const { command } = require('./_shared');
 const { say } = require('../handlers/guards');
@@ -64,7 +66,10 @@ module.exports = {
         .addStringOption((option) => option
             .setName('value')
             .setDescription('New value (color preset/#hex, bio text, image URL, radio name, or volume 1-150)')
-            .setMaxLength(300)),
+            .setMaxLength(300))
+        .addAttachmentOption((option) => option
+            .setName('file')
+            .setDescription('Upload a background image file directly')),
 
     async execute(interaction, { t, manager }) {
         const isId = t.lang === 'id';
@@ -165,16 +170,44 @@ module.exports = {
         }
 
         if (action === 'banner') {
-            if (!value || ['clear', 'reset', 'off'].includes(value.toLowerCase())) {
+            const resetWord = ['clear', 'reset', 'off'].includes(value.toLowerCase());
+            const attachment = !resetWord
+                ? (interaction.options.getAttachment?.('file')
+                    || interaction.message?.attachments?.find((a) => a?.contentType?.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(a?.name || ''))
+                    || null)
+                : null;
+
+            if (attachment) {
+                if (attachment.size && attachment.size > 8 * 1024 * 1024) {
+                    return say(interaction, isId ? 'Ukuran file gambar maksimal **8 MB**.' : 'Image file size must be **8 MB** or less.');
+                }
+                try {
+                    const res = await fetch(attachment.url, { signal: AbortSignal.timeout(10_000) });
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const buf = Buffer.from(await res.arrayBuffer());
+                    const bannerDir = path.join(murphy.sharedDataDir(), 'murphy', 'banners');
+                    await fsp.mkdir(bannerDir, { recursive: true });
+                    const filePath = path.join(bannerDir, `${userId}.img`);
+                    await fsp.writeFile(filePath, buf);
+                    await vip.updateVipPrefs(userId, { bannerUrl: filePath });
+                    return say(interaction, isId ? '🖼️ Gambar latar/banner berhasil diupload dan dipasang!' : '🖼️ Background image uploaded and saved!');
+                } catch {
+                    return say(interaction, isId ? 'Gagal mengunduh gambar dari lampiran. Coba lagi atau pakai link gambar.' : 'Failed to download attached image. Try again or pass an image URL.');
+                }
+            }
+
+            if (!value || resetWord) {
                 await vip.updateVipPrefs(userId, { bannerUrl: null });
                 return say(interaction, isId ? '🖼️ Banner kartu profil dihapus.' : '🖼️ Your profile card banner has been cleared.');
             }
             const cleanUrl = safeUrl(value);
             if (!cleanUrl) {
-                return say(interaction, isId ? 'URL banner tidak valid! Gunakan link gambar `https://...`.' : 'Invalid banner URL! Provide a valid `https://...` image link.');
+                return say(interaction, isId
+                    ? 'Lampirkan file gambar langsung bersama `z!profile bg`, atau masukkan link gambar `https://...`!'
+                    : 'Attach an image file with `z!profile bg`, or provide a valid `https://...` image URL!');
             }
             await vip.updateVipPrefs(userId, { bannerUrl: cleanUrl });
-            return say(interaction, isId ? '🖼️ Banner custom berhasil dipasang di `f!card`!' : '🖼️ Custom banner updated on your `f!card`!');
+            return say(interaction, isId ? '🖼️ Banner custom berhasil dipasang!' : '🖼️ Custom banner updated!');
         }
 
         if (action === 'radio') {
