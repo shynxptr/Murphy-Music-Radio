@@ -100,7 +100,7 @@ const COMMAND_ALIASES = {
     lyrics: ['lyrics', 'ly', 'lyric'],
     language: ['language', 'lang'],
     help: ['help', 'h', 'commands', 'cmd'],
-    bots: ['bots', 'botlist', 'invite', 'murphybots'],
+    bots: ['bots', 'botlist', 'bot', 'invite', 'murphybots'],
     prefix: ['prefix', 'px', 'setprefix'],
     afk: ['afk', '247', 'stay'],
     voicestatus: ['voicestatus', 'vs', 'vcstatus'],
@@ -173,11 +173,6 @@ function parsePrefixCommand(content, { userPrefix = null, serverPrefix = default
                 return { prefix: `@bot `, commandName, alias, rawArgs: (mentionMatch[2] || '').trim() };
             }
         }
-    }
-
-    const zBotMatch = trimmed.match(/^z!bot(?:\s+([\s\S]*))?$/i);
-    if (zBotMatch) {
-        return { prefix: 'z!', commandName: 'bots', alias: 'bot', rawArgs: (zBotMatch[1] || '').trim() };
     }
 
     const candidates = [...new Set([userPrefix, serverPrefix].filter(Boolean))]
@@ -412,6 +407,10 @@ async function onMessage(message) {
         if (!parsed) return null;
 
         const { prefix, commandName, alias, rawArgs } = parsed;
+        if (prefix !== '@bot ' && ['premium', 'prem', 'redeem'].includes(commandName) && config.bot.tier === 'free' && config.bot.prefix === 'f!') {
+            const clusterBots = murphy.getClusterBotsForGuild(message.guild);
+            if (!clusterBots.some((b) => b.tier === 'premium')) return null;
+        }
         const command = message.client.commands?.get(commandName);
         if (!command) return null;
 
