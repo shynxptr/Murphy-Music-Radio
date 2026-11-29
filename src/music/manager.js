@@ -521,24 +521,25 @@ class MusicManager {
         if (!guild) return;
 
         // If the bot itself was disconnected from the voice channel:
-        // - If AFK 24/7 is active and it was NOT kicked by an Admin (and channel still exists), auto-rejoin instead of wiping AFK.
+        // - If AFK 24/7 is active and the channel still exists, keep AFK enabled and auto-rejoin.
         // - Otherwise reset the session immediately.
         if (oldState.id === this.client.user?.id && oldState.channelId && !newState.channelId) {
             if (murphy.isAfk(guild.id)) {
-                const kickedByAdmin = await this.#wasAdminDisconnected(guild, this.client.user.id);
-                const channelStillExists = await guild.channels.fetch(oldState.channelId).catch(() => null);
-                if (!kickedByAdmin && channelStillExists?.isVoiceBased?.()) {
+                const afkData = murphy.getAfk(guild.id);
+                const targetId = afkData?.voiceChannelId || oldState.channelId;
+                const channelStillExists = await guild.channels.fetch(targetId).catch(() => null);
+                if (channelStillExists?.isVoiceBased?.()) {
                     setTimeout(async () => {
                         if (this.shuttingDown || !murphy.isAfk(guild.id)) return;
-                        if (guild.members?.me?.voice?.channelId) return;
-                        const afkData = murphy.getAfk(guild.id);
-                        const targetId = afkData?.voiceChannelId || oldState.channelId;
                         const ch = await guild.channels.fetch(targetId).catch(() => null);
                         if (ch?.isVoiceBased?.() && ch.joinable) {
-                            if (this.distube.voices.get(guild.id)) {
+                            const existingVoice = this.distube.voices.get(guild.id);
+                            if (existingVoice && ['destroyed', 'disconnected'].includes(existingVoice.connection?.state?.status)) {
                                 try { this.distube.voices.leave(guild.id); } catch {}
                             }
-                            await this.distube.voices.join(ch).catch((err) => log.warn(`AFK rejoin failed in ${guild.id}: ${err.message}`));
+                            if (guild.members?.me?.voice?.channelId !== ch.id || !this.distube.voices.get(guild.id)) {
+                                await this.distube.voices.join(ch).catch((err) => log.warn(`AFK rejoin failed in ${guild.id}: ${err.message}`));
+                            }
                             const song = this.getQueue(guild.id)?.songs?.[0] || null;
                             await murphy.syncVoiceStatus(this.client, guild.id, ch.id, song);
                         }
@@ -559,8 +560,8 @@ class MusicManager {
 
         const session = murphy.getSession(guild.id);
 
-        // If the Session Owner was disconnected from the voice channel by an Admin, release the session and leave.
-        if (session?.ownerId && oldState.id === session.ownerId && oldState.channelId && !newState.channelId) {
+        // If the Session Owner was disconnected from the voice channel by an Admin (and AFK is not active), release the session and leave.
+        if (!murphy.isAfk(guild.id) && session?.ownerId && oldState.id === session.ownerId && oldState.channelId && !newState.channelId) {
             if (await this.#wasAdminDisconnected(guild, session.ownerId)) {
                 this.cancelLeaveTimers(guild.id);
                 await murphy.setAfk(guild.id, { enabled: false }, this.client);
@@ -775,13 +776,23 @@ class MusicManager {
         if (this.shuttingDown) return;
         for (const guildId of murphy.afkGuildIds()) {
             const guild = this.client.guilds.cache.get(guildId);
-            if (!guild || guild.members?.me?.voice?.channelId) continue;
+            if (!guild) continue;
             const afkData = murphy.getAfk(guildId);
             if (!afkData?.voiceChannelId) continue;
+
+            const currentChannelId = guild.members?.me?.voice?.channelId;
+            const voice = this.distube.voices.get(guildId);
+            const connStatus = voice?.connection?.state?.status;
+            const healthy = currentChannelId === afkData.voiceChannelId
+                && voice
+                && connStatus !== 'destroyed'
+                && connStatus !== 'disconnected';
+            if (healthy) continue;
+
             try {
                 const voiceChannel = await guild.channels.fetch(afkData.voiceChannelId).catch(() => null);
                 if (voiceChannel?.isVoiceBased() && voiceChannel.joinable) {
-                    if (this.distube.voices.get(guildId)) {
+                    if (voice) {
                         try { this.distube.voices.leave(guildId); } catch {}
                     }
                     await this.distube.voices.join(voiceChannel).catch((err) => log.warn(`AFK watchdog join failed in ${guildId}: ${err.message}`));
