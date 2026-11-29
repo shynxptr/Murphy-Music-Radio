@@ -155,8 +155,8 @@ function drawSummaryCard(ctx, { x, y, w, h, stats, accent, lang }) {
     roundRectPath(ctx, x, y, w, h, 14);
     ctx.fillStyle = 'rgba(8, 17, 36, 0.72)';
     ctx.fill();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.16)';
+    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = rgba(accent, 0.32);
     ctx.stroke();
 
     ctx.fillStyle = '#FFFFFF';
@@ -222,8 +222,8 @@ function drawRankCard(ctx, { x, y, w, h, title, rows, accent, emptyText }) {
     roundRectPath(ctx, x, y, w, h, 14);
     ctx.fillStyle = 'rgba(7, 13, 26, 0.72)';
     ctx.fill();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = rgba(accent, 0.32);
     ctx.stroke();
 
     // Section Title
@@ -441,6 +441,12 @@ async function renderProfileCardDirect({
         accent,
         emptyText: emptyLabel,
     });
+
+    // Outer Card Frame Border matching accent color
+    roundRectPath(ctx, 1, 1, CARD_WIDTH - 2, CARD_HEIGHT - 2, 19);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = rgba(accent, 0.5);
+    ctx.stroke();
 
     return Buffer.from(await canvas.encode('png'));
 }
