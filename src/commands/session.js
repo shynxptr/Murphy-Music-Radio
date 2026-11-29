@@ -3,6 +3,7 @@
 const { command } = require('./_shared');
 const { say } = require('../handlers/guards');
 const murphy = require('../murphy');
+const vip = require('../murphy_vip');
 
 function messages(lang) {
     if (lang === 'id') {
@@ -78,10 +79,14 @@ function parseRawSessionArgs(alias, raw) {
     if (alias === 'transfer') {
         return { action: 'transfer', targetId: extractUserId(tokens[0]) };
     }
+    if (alias === 'claim') {
+        return { action: 'claim', targetId: null };
+    }
 
     if (!tokens.length) return { action: 'info', targetId: null };
     const first = tokens[0].toLowerCase();
     if (['info', 'status', 'list'].includes(first)) return { action: 'info', targetId: null };
+    if (['claim', 'take'].includes(first)) return { action: 'claim', targetId: null };
     if (['allow', 'add', '+'].includes(first)) return { action: 'allow', targetId: extractUserId(tokens[1]) };
     if (['disallow', 'unallow', 'deny', 'remove', 'rm', '-'].includes(first)) {
         return { action: 'disallow', targetId: extractUserId(tokens[1]) };
@@ -104,6 +109,7 @@ module.exports = {
             .setDescription('Session action to perform')
             .addChoices(
                 { name: 'Info (View Owner & Allowed Users)', value: 'info' },
+                { name: 'Claim Session Owner', value: 'claim' },
                 { name: 'Allow Member', value: 'allow' },
                 { name: 'Disallow Member', value: 'disallow' },
                 { name: 'Transfer Ownership', value: 'transfer' },
@@ -135,8 +141,40 @@ module.exports = {
         const botChannelId = interaction.guild?.members?.me?.voice?.channelId || queue?.voiceChannel?.id || null;
 
         // If a song is already playing without a recorded session, attribute it to the current song's requester
-        if (!session && queue?.songs?.[0]?.user?.id && !queue.songs[0].user.bot) {
+        if (action !== 'claim' && !session && queue?.songs?.[0]?.user?.id && !queue.songs[0].user.bot) {
             session = await murphy.claimSession(guildId, queue.songs[0].user.id, botChannelId, interaction.client);
+        }
+
+        if (action === 'claim') {
+            const isId = t.lang === 'id';
+            const userChannelId = interaction.member?.voice?.channelId || null;
+            if (!userChannelId) {
+                return say(interaction, t('commands.play.voice_channel_required'));
+            }
+            if (botChannelId && botChannelId !== userChannelId) {
+                return say(interaction, t('commands.play.same_channel_required'));
+            }
+            if (session?.ownerId === userId) {
+                return say(interaction, msg.alreadyOwner(userId));
+            }
+            if (session?.ownerId) {
+                const ownerVoiceId = interaction.guild?.voiceStates?.cache?.get(session.ownerId)?.channelId || null;
+                const ownerStillInVc = Boolean(botChannelId && ownerVoiceId === botChannelId);
+                if (ownerStillInVc || (murphy.isAfk(guildId) && !murphy.isBotOwner(userId))) {
+                    return say(interaction, msg.onlyOwner(session.ownerId));
+                }
+                await murphy.clearSession(guildId, interaction.client);
+            }
+            const trusted = murphy.isPremiumUser(userId) ? vip.getTrustedIds(userId) : [];
+            await murphy.claimSession(guildId, userId, userChannelId, interaction.client, trusted);
+            if (!botChannelId) {
+                const ch = interaction.member?.voice?.channel;
+                if (ch) await manager.distube.voices.join(ch).catch(() => undefined);
+            }
+            manager.refreshPanel(guildId);
+            return say(interaction, isId
+                ? `👑 Kamu sekarang menjadi **Session Owner** untuk bot di <#${userChannelId}>!\n-# ${murphy.FOOTER}`
+                : `👑 You are now the **Session Owner** for the bot in <#${userChannelId}>!\n-# ${murphy.FOOTER}`, { ephemeral: false });
         }
 
         if (!session?.ownerId) {

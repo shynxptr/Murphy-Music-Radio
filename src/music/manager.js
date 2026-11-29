@@ -870,6 +870,10 @@ class MusicManager {
             const state = this.state(queue.id);
             state.autoplayNext = null;
             this.#clearLeave(state);
+            if (!murphy.getSession(queue.id) && song?.user?.id && !song.user.bot) {
+                const vcId = queue.voiceChannel?.id || this.client.guilds.cache.get(queue.id)?.members?.me?.voice?.channelId || null;
+                murphy.claimSession(queue.id, song.user.id, vcId, this.client).catch(() => undefined);
+            }
             this.sendPanel(queue);
             this.#startRefresh(queue);
             this.prefetchNext(queue);
