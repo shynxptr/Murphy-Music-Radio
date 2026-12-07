@@ -146,6 +146,9 @@ module.exports = {
         }
 
         if (action === 'claim') {
+            if (!murphy.hasVipBotAccess(guildId, userId)) {
+                return say(interaction, murphy.premiumRequiredMessage(t.lang, 'Murphy VIP'));
+            }
             const isId = t.lang === 'id';
             const userChannelId = interaction.member?.voice?.channelId || null;
             if (!userChannelId) {

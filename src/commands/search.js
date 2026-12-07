@@ -5,6 +5,7 @@ const { command } = require('./_shared');
 const { checkVoice, say, respond } = require('../handlers/guards');
 const { TTLCache } = require('../core/cache');
 const views = require('../ui/views');
+const murphy = require('../murphy');
 
 const RESULTS = 10;
 // token -> { userId, results }
@@ -18,6 +19,9 @@ module.exports = {
 
     async execute(interaction, ctx) {
         const { t, manager } = ctx;
+        if (!murphy.hasVipBotAccess(interaction.guildId, interaction.user?.id)) {
+            return say(interaction, murphy.premiumRequiredMessage(t.lang, 'Murphy VIP'));
+        }
         const check = checkVoice(interaction, manager, t, { requireQueue: false, join: true, allowRequest: true });
         if (check.error) return say(interaction, check.error);
 

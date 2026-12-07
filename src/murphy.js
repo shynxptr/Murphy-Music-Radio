@@ -74,6 +74,13 @@ function isPremiumBot() {
     return config.bot.tier === 'premium';
 }
 
+function hasVipBotAccess(guildId, userId) {
+    if (!isPremiumBot() && config.bot.prefix !== 'z!') return true;
+    if (isPremiumUser(userId)) return true;
+    const session = getSession(guildId);
+    return Boolean(session?.ownerId && isSessionAuthorized(guildId, userId));
+}
+
 function isBotOwner(userId) {
     if (!userId) return false;
     return Array.isArray(config.bot.ownerIds) && config.bot.ownerIds.includes(String(userId));
@@ -597,7 +604,7 @@ function routePrefixCommand(message, { prefix, commandName, alias, rawArgs }) {
     const botOwnedByUser = bots.find((b) => b.ownerId === userId);
     const botAllowedForUser = bots.find((b) => b.allowedIds.includes(userId));
 
-    const isVipOnlyCluster = bots.every((b) => b.tier === 'premium');
+    const isVipOnlyCluster = bots.every((b) => b.tier === 'premium') || config.bot.prefix === 'z!';
     const isPublicVipCmd = ['premium', 'redeem', 'prem', 'bots', 'help', 'language'].includes(commandName);
     if (isVipOnlyCluster && !isPublicVipCmd) {
         const hasSharedAccess = Boolean(botOwnedByUser || botAllowedForUser);
@@ -825,6 +832,7 @@ module.exports = {
     MAX_ALLOWED_USERS,
     sharedDataDir,
     isPremiumBot,
+    hasVipBotAccess,
     isBotOwner,
     parseDuration,
     getPremium,

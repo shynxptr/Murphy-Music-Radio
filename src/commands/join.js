@@ -10,6 +10,9 @@ module.exports = {
     data: command('join', 'Join your current voice channel'),
 
     async execute(interaction, { t, manager }) {
+        if (!murphy.hasVipBotAccess(interaction.guildId, interaction.user?.id)) {
+            return say(interaction, murphy.premiumRequiredMessage(t.lang, 'Murphy VIP'));
+        }
         const check = checkVoice(interaction, manager, t, { requireQueue: false, join: true, allowMove: true });
         if (check.error) return say(interaction, check.error);
 
