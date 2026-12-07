@@ -1,6 +1,6 @@
 'use strict';
 
-const { ActivityType, Client, Events, GatewayIntentBits } = require('discord.js');
+const { ActivityType, Client, Events, GatewayIntentBits, Options } = require('discord.js');
 const config = require('./config');
 const logger = require('./core/logger');
 const { loadCommands } = require('./commands');
@@ -26,6 +26,25 @@ function createClient() {
     const client = new Client({
         intents,
         presence: { activities: [{ name: config.bot.status, type: ActivityType.Listening }] },
+        makeCache: Options.cacheWithLimits({
+            ...Options.DefaultMakeCacheSettings,
+            MessageManager: 10,
+            GuildBanManager: 0,
+            GuildInviteManager: 0,
+            GuildScheduledEventManager: 0,
+            PresenceManager: 0,
+            ReactionManager: 0,
+            ReactionUserManager: 0,
+            StageInstanceManager: 0,
+            GuildStickerManager: 0,
+            AutoModerationRuleManager: 0,
+            ThreadManager: 20,
+        }),
+        sweepers: {
+            ...Options.DefaultSweeperSettings,
+            messages: { interval: 300, lifetime: 600 },
+            threads: { interval: 600, lifetime: 1800 },
+        },
     });
 
     client.commands = loadCommands();
