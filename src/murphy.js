@@ -74,11 +74,16 @@ function isPremiumBot() {
     return config.bot.tier === 'premium';
 }
 
-function hasVipBotAccess(guildId, userId) {
+function hasVipBotAccess(guildId, userId, { allowActiveVcRequest = false, userChannelId = null, botChannelId = null } = {}) {
     if (!isPremiumBot() && config.bot.prefix !== 'z!') return true;
     if (isPremiumUser(userId)) return true;
     const session = getSession(guildId);
-    return Boolean(session?.ownerId && isSessionAuthorized(guildId, userId));
+    if (session?.ownerId && isSessionAuthorized(guildId, userId)) return true;
+    const activeChannel = botChannelId || session?.channelId || null;
+    if (allowActiveVcRequest && activeChannel && userChannelId && activeChannel === userChannelId) {
+        return true;
+    }
+    return false;
 }
 
 function isBotOwner(userId) {
@@ -606,9 +611,15 @@ function routePrefixCommand(message, { prefix, commandName, alias, rawArgs }) {
 
     const isVipOnlyCluster = bots.every((b) => b.tier === 'premium') || config.bot.prefix === 'z!';
     const isPublicVipCmd = ['premium', 'redeem', 'prem', 'bots', 'help', 'language'].includes(commandName);
+    const isActiveVcRequest = Boolean(
+        botInUserChannel
+        && ['play', 'search'].includes(commandName)
+        && alias !== 'playnext'
+        && alias !== 'pn',
+    );
     if (isVipOnlyCluster && !isPublicVipCmd) {
         const hasSharedAccess = Boolean(botOwnedByUser || botAllowedForUser);
-        if (!userIsPremium && !hasSharedAccess) {
+        if (!userIsPremium && !hasSharedAccess && !isActiveVcRequest) {
             return { shouldHandle: primaryBot.botId === String(myBotId), allBusy: false, allFreeBusy: false, vipOnly: true };
         }
     }

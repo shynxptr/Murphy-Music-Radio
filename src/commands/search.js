@@ -19,7 +19,11 @@ module.exports = {
 
     async execute(interaction, ctx) {
         const { t, manager } = ctx;
-        if (!murphy.hasVipBotAccess(interaction.guildId, interaction.user?.id)) {
+        if (!murphy.hasVipBotAccess(interaction.guildId, interaction.user?.id, {
+            allowActiveVcRequest: true,
+            userChannelId: interaction.member?.voice?.channelId || null,
+            botChannelId: interaction.guild?.members?.me?.voice?.channelId || null,
+        })) {
             return say(interaction, murphy.premiumRequiredMessage(t.lang, 'Murphy VIP'));
         }
         const check = checkVoice(interaction, manager, t, { requireQueue: false, join: true, allowRequest: true });

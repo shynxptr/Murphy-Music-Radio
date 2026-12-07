@@ -19,7 +19,12 @@ async function playFromInteraction(interaction, ctx, query, { next = false } = {
     if (check.error) return say(interaction, check.error);
 
     const hadSession = Boolean(murphy.getSession(interaction.guildId));
-    if (!murphy.hasVipBotAccess(interaction.guildId, interaction.user?.id)) {
+    const botChannelId = interaction.guild?.members?.me?.voice?.channelId || null;
+    if (!murphy.hasVipBotAccess(interaction.guildId, interaction.user?.id, {
+        allowActiveVcRequest: !next,
+        userChannelId: interaction.member?.voice?.channelId || null,
+        botChannelId,
+    })) {
         return say(interaction, murphy.premiumRequiredMessage(t.lang, 'Murphy VIP'));
     }
     if (interaction.user?.id && check.channel?.id) {
