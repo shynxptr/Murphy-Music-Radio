@@ -19,6 +19,13 @@ async function playFromInteraction(interaction, ctx, query, { next = false } = {
     if (check.error) return say(interaction, check.error);
 
     const hadSession = Boolean(murphy.getSession(interaction.guildId));
+    if (murphy.isPremiumBot() && interaction.user?.id && !murphy.isPremiumUser(interaction.user.id)) {
+        const session = murphy.getSession(interaction.guildId);
+        const sharedAccess = Boolean(session?.ownerId && murphy.isSessionAuthorized(interaction.guildId, interaction.user.id));
+        if (!sharedAccess) {
+            return say(interaction, murphy.premiumRequiredMessage(t.lang, 'Murphy VIP'));
+        }
+    }
     if (interaction.user?.id && check.channel?.id) {
         const isVip = murphy.isPremiumUser(interaction.user.id);
         const trusted = isVip ? vip.getTrustedIds(interaction.user.id) : [];

@@ -585,7 +585,7 @@ function routePrefixCommand(message, { prefix, commandName, alias, rawArgs }) {
     if (!guild || !myBotId) return { shouldHandle: true, allBusy: false, allFreeBusy: false };
 
     const bots = getClusterBotsForGuild(guild);
-    if (bots.length <= 1) return { shouldHandle: true, allBusy: false, allFreeBusy: false };
+    if (!bots.length) return { shouldHandle: true, allBusy: false, allFreeBusy: false };
 
     const primaryBot = bots[0];
     const primaryFreeBot = bots.find((b) => b.tier !== 'premium') || primaryBot;
@@ -595,33 +595,44 @@ function routePrefixCommand(message, { prefix, commandName, alias, rawArgs }) {
     const userChannelId = message.member?.voice?.channelId || null;
     const botInUserChannel = userChannelId ? bots.find((b) => b.channelId === userChannelId) : null;
     const botOwnedByUser = bots.find((b) => b.ownerId === userId);
-    const botAllowedForUser = bots.find((b) => b.allowedIds.includes(userId) && b.channelId);
+    const botAllowedForUser = bots.find((b) => b.allowedIds.includes(userId));
+
+    const isVipOnlyCluster = bots.every((b) => b.tier === 'premium');
+    const isPublicVipCmd = ['premium', 'redeem', 'prem', 'bots', 'help', 'language'].includes(commandName);
+    if (isVipOnlyCluster && !isPublicVipCmd) {
+        const hasSharedAccess = Boolean(botOwnedByUser || botAllowedForUser);
+        if (!userIsPremium && !hasSharedAccess) {
+            return { shouldHandle: primaryBot.botId === String(myBotId), allBusy: false, allFreeBusy: false, vipOnly: true };
+        }
+    }
+
+    if (bots.length <= 1) return { shouldHandle: true, allBusy: false, allFreeBusy: false };
 
     if (isGlobalNonVoiceCommand(commandName, rawArgs)) {
         // Offload heavy/read-only commands like f!card to an idle bot so active voice bots never stutter
         const target = isIdleOffloadableCommand(commandName, alias, rawArgs)
             ? (idleAnyBot || primaryBot || botInUserChannel)
-            : (botInUserChannel || botOwnedByUser || primaryBot);
+            : (botOwnedByUser || botInUserChannel || botAllowedForUser || primaryBot);
         return { shouldHandle: target.botId === String(myBotId), allBusy: false, allFreeBusy: false };
     }
 
-    // 1) If there is already a Murphy bot in the user's voice channel, only that bot responds.
-    if (botInUserChannel) {
-        return { shouldHandle: botInUserChannel.botId === String(myBotId), allBusy: false, allFreeBusy: false };
-    }
-
-    // 2) If the user already owns a session on a Murphy bot (even if they stepped out of VC or moved to another VC),
-    //    only their owned bot responds (enforcing 1 bot = 1 owner and allowing remote control/stop).
+    // 1) Ownership system: if the user owns an active bot session, always route to their owned bot first.
     if (botOwnedByUser) {
         return { shouldHandle: botOwnedByUser.botId === String(myBotId), allBusy: false, allFreeBusy: false };
     }
 
-    // 3) If the user is not in a VC and is an allowed user on an active bot session, route to that bot.
-    if (!userChannelId && botAllowedForUser) {
+    // 2) Shared ownership (`f!trust` / `f!allow`): if the user shares ownership on an active bot, route to it
+    //    when they are free, not in a VC, or in that same VC.
+    if (botAllowedForUser && (!userIsPremium || !userChannelId || botInUserChannel?.botId === botAllowedForUser.botId)) {
         return { shouldHandle: botAllowedForUser.botId === String(myBotId), allBusy: false, allFreeBusy: false };
     }
 
-    // 4) User is in a VC with no Murphy bot yet and does not own any bot yet:
+    // 3) If there is already a Murphy bot in the user's voice channel, only that bot responds.
+    if (botInUserChannel) {
+        return { shouldHandle: botInUserChannel.botId === String(myBotId), allBusy: false, allFreeBusy: false };
+    }
+
+    // 4) User is in a VC with no Murphy bot yet and does not own/share any bot yet:
     if (userChannelId && isSummonCommand(commandName, rawArgs)) {
         const idleBots = bots.filter((b) => !b.channelId && !b.ownerId);
         if (userIsPremium) {
@@ -636,7 +647,7 @@ function routePrefixCommand(message, { prefix, commandName, alias, rawArgs }) {
         if (idleFree.length > 0) {
             return { shouldHandle: idleFree[0].botId === String(myBotId), allBusy: false, allFreeBusy: false };
         }
-        if (!bots.some((b) => b.tier !== 'premium')) {
+        if (isVipOnlyCluster) {
             return { shouldHandle: primaryBot.botId === String(myBotId), allBusy: false, allFreeBusy: false, vipOnly: true };
         }
         return { shouldHandle: primaryFreeBot.botId === String(myBotId), allBusy: false, allFreeBusy: true };
