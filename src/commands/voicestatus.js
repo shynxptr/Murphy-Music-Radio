@@ -45,11 +45,12 @@ module.exports = {
 
     async execute(interaction, { t, manager }) {
         const guildId = interaction.guildId;
+        const clientId = interaction.client.user?.id || null;
         const msg = messages(t.lang);
         const input = interaction.options.getString('status')?.trim() || '';
 
         if (!input) {
-            const tpl = murphy.getVoiceTemplate(guildId);
+            const tpl = murphy.getVoiceTemplate(guildId, clientId);
             return say(interaction, [msg.title, msg.current(tpl), '', msg.howTo, `-# ${murphy.FOOTER}`].join('\n'));
         }
 
@@ -61,7 +62,7 @@ module.exports = {
         const voiceChannelId = queue?.voiceChannel?.id || interaction.guild?.members?.me?.voice?.channelId || check.channel?.id;
 
         if (RESET_WORDS.has(input.toLowerCase())) {
-            await murphy.setVoiceTemplate(guildId, null);
+            await murphy.setVoiceTemplate(guildId, clientId, null);
             await murphy.syncVoiceStatus(interaction.client, guildId, voiceChannelId, currentSong);
             return say(interaction, msg.reset, { ephemeral: false });
         }
@@ -70,9 +71,9 @@ module.exports = {
             return say(interaction, murphy.premiumRequiredMessage(t.lang, 'Custom Voice Status'));
         }
 
-        await murphy.setVoiceTemplate(guildId, input);
+        await murphy.setVoiceTemplate(guildId, clientId, input);
         await murphy.syncVoiceStatus(interaction.client, guildId, voiceChannelId, currentSong);
-        const preview = murphy.formatVoiceStatus(guildId, currentSong) || input;
+        const preview = murphy.formatVoiceStatus(guildId, clientId, currentSong) || input;
         return say(interaction, msg.updated(preview), { ephemeral: false });
     },
 };

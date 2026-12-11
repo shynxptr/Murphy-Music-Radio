@@ -135,25 +135,38 @@ test('Murphy Music branding, 24/7 AFK mode, and custom voice channel status', as
     const murphy = require('../src/murphy');
     murphy.resetMurphyStores();
 
+    const CID = '999'; // simulated client/bot id
+
     // Default voice channel status is "Listening to <song title>"
-    assert.equal(murphy.formatVoiceStatus('500', { name: 'Hindia - Evaluasi' }), 'Listening to Hindia - Evaluasi');
-    assert.equal(murphy.formatVoiceStatus('500', null), '');
+    assert.equal(murphy.formatVoiceStatus('500', CID, { name: 'Hindia - Evaluasi' }), 'Listening to Hindia - Evaluasi');
+    assert.equal(murphy.formatVoiceStatus('500', CID, null), '');
 
     // Custom voice channel status template (with and without {song})
-    await murphy.setVoiceTemplate('500', 'Vibes: {song} · Murphy');
-    assert.equal(murphy.formatVoiceStatus('500', { name: 'Hindia - Evaluasi' }), 'Vibes: Hindia - Evaluasi · Murphy');
-    await murphy.setVoiceTemplate('500', 'Nongkrong Bareng Murphy');
-    assert.equal(murphy.formatVoiceStatus('500', null), 'Nongkrong Bareng Murphy');
-    await murphy.setVoiceTemplate('500', null);
-    assert.equal(murphy.formatVoiceStatus('500', { name: 'Lagu' }), 'Listening to Lagu');
+    await murphy.setVoiceTemplate('500', CID, 'Vibes: {song} · Murphy');
+    assert.equal(murphy.formatVoiceStatus('500', CID, { name: 'Hindia - Evaluasi' }), 'Vibes: Hindia - Evaluasi · Murphy');
+    await murphy.setVoiceTemplate('500', CID, 'Nongkrong Bareng Murphy');
+    assert.equal(murphy.formatVoiceStatus('500', CID, null), 'Nongkrong Bareng Murphy');
+    await murphy.setVoiceTemplate('500', CID, null);
+    assert.equal(murphy.formatVoiceStatus('500', CID, { name: 'Lagu' }), 'Listening to Lagu');
 
     // 24/7 AFK mode state
     assert.equal(murphy.isAfk('500'), false);
     await murphy.setAfk('500', { enabled: true, voiceChannelId: '777', textChannelId: '888' });
     assert.equal(murphy.isAfk('500'), true);
-    assert.equal(murphy.formatVoiceStatus('500', null), 'Murphy Music · 24/7');
+    assert.equal(murphy.formatVoiceStatus('500', CID, null), 'Murphy Music · 24/7');
     await murphy.setAfk('500', { enabled: false });
     assert.equal(murphy.isAfk('500'), false);
+
+    // Per-bot isolation: different bots in the same guild have independent templates
+    const CID2 = '998';
+    await murphy.setVoiceTemplate('500', CID, 'Bot A: {song}');
+    await murphy.setVoiceTemplate('500', CID2, 'Bot B: {song}');
+    assert.equal(murphy.formatVoiceStatus('500', CID, { name: 'Lagu A' }), 'Bot A: Lagu A');
+    assert.equal(murphy.formatVoiceStatus('500', CID2, { name: 'Lagu B' }), 'Bot B: Lagu B');
+    assert.equal(murphy.getVoiceTemplate('500', CID), 'Bot A: {song}');
+    assert.equal(murphy.getVoiceTemplate('500', CID2), 'Bot B: {song}');
+    await murphy.setVoiceTemplate('500', CID, null);
+    await murphy.setVoiceTemplate('500', CID2, null);
 
     // Member favorite songs (add, deduplicate, remove, clear)
     assert.deepEqual(murphy.getFavorites('user1'), []);

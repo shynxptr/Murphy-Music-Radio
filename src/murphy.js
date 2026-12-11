@@ -706,14 +706,18 @@ function afkGuildIds() {
 
 // ─── Custom Voice Channel Status ───────────────────────────────────────
 
-function getVoiceTemplate(guildId) {
+function voiceStatusKey(guildId, clientId) {
+    return clientId ? `${guildId}-${clientId}` : String(guildId);
+}
+
+function getVoiceTemplate(guildId, clientId) {
     if (!guildId) return null;
-    const saved = voiceStatuses().get(String(guildId))?.template;
+    const saved = voiceStatuses().get(voiceStatusKey(guildId, clientId))?.template;
     return typeof saved === 'string' && saved.trim() ? saved.trim() : null;
 }
 
-async function setVoiceTemplate(guildId, template) {
-    const id = String(guildId);
+async function setVoiceTemplate(guildId, clientId, template) {
+    const id = voiceStatusKey(guildId, clientId);
     const trimmed = String(template ?? '').trim();
     if (!trimmed) {
         await voiceStatuses().delete(id);
@@ -725,11 +729,11 @@ async function setVoiceTemplate(guildId, template) {
 }
 
 /**
- * Format the voice channel status string for a guild.
+ * Format the voice channel status string for a specific bot in a guild.
  * Defaults to "Listening to <song title>" when a song is playing.
  */
-function formatVoiceStatus(guildId, song = null) {
-    const custom = getVoiceTemplate(guildId);
+function formatVoiceStatus(guildId, clientId, song = null) {
+    const custom = getVoiceTemplate(guildId, clientId);
     const songName = song?.name ? truncate(song.name, 200) : null;
 
     if (custom) {
@@ -750,7 +754,14 @@ function formatVoiceStatus(guildId, song = null) {
  */
 async function syncVoiceStatus(client, guildId, channelId, song = null) {
     if (!client?.rest?.put || !channelId) return false;
-    const status = formatVoiceStatus(guildId, song);
+    // Only the bot that is actually connected to the voice channel should set the status.
+    // In a multi-bot cluster, every bot receives events for the same guild; without this
+    // check they would all race to overwrite the voice channel status.
+    const guild = client.guilds?.cache?.get(guildId);
+    const selfVoiceChannelId = guild?.members?.me?.voice?.channelId;
+    if (selfVoiceChannelId !== channelId) return false;
+    const clientId = client.user?.id || null;
+    const status = formatVoiceStatus(guildId, clientId, song);
     try {
         await client.rest.put(`/channels/${channelId}/voice-status`, {
             body: { status },
